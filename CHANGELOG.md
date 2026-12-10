@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.49.2] - 2026-12-10
+
+This release moves the build to Go 1.27.5 with updated dependencies and changes no behavior.
+
+### Changed
+
+- Release binaries and the container image are now built with Go 1.27.5, the current patch release, instead of 1.27.3.
+
+- The module's `go` directive moves from 1.27.3 to 1.27.5, so `go install` and library consumers now need Go 1.27.5 or newer.
+
+- Dependencies move to their latest minor and patch releases, including `golang.org/x/crypto` 0.61.0 and `golang.org/x/net` 0.65.0. `github.com/spf13/pflag` stays at 1.0.10, because 1.1.0 adds `[=true|false]` after every boolean flag in `--help` output and offers no way to turn it off. Staying on 1.0.10 keeps graft's help text unchanged.
+
 ## [1.49.1] - 2026-11-16
 
 This patch release fixes `(( vault ))` reads through the `WithVault` and `WithVaultTarget` backends against KV v2 mounts, which have failed with "secret not found" since v1.31.0. Merge output is unchanged, and the CLI's environment-configured reader behaves as before.
@@ -1488,6 +1500,7 @@ Fixed.
   in a fixed order. Set `GRAFT_PARALLEL_ENABLED=false` to fall back to
   serial evaluation.
 
+[1.49.2]: https://github.com/fivetwenty-io/graft/releases/tag/v1.49.2
 [1.49.1]: https://github.com/fivetwenty-io/graft/releases/tag/v1.49.1
 [1.49.0]: https://github.com/fivetwenty-io/graft/releases/tag/v1.49.0
 [1.48.1]: https://github.com/fivetwenty-io/graft/releases/tag/v1.48.1
