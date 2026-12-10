@@ -14,6 +14,13 @@ updates:
         update-types:
           - minor
           - patch
+    # pflag 1.1.0 appends [=true|false] to every bool flag in help
+    # output with no opt-out (spf13/pflag#454), which breaks the help
+    # text the cli-identity goldens pin. Stay on 1.0.x until upstream
+    # makes it optional.
+    ignore:
+      - dependency-name: github.com/spf13/pflag
+        versions: [">= 1.1.0"]
 
   - package-ecosystem: github-actions
     directory: /
