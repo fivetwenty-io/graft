@@ -21,6 +21,16 @@ func TestPluralMatchesText(t *testing.T) {
 	}
 }
 
+// TestPluralWithoutWords pins plural's answer when a caller passes a
+// count and no noun: the number alone, rather than an index panic.
+func TestPluralWithoutWords(t *testing.T) {
+	for n, want := range map[int]string{0: "no", 1: "one", 3: "three", 42: "42"} {
+		if got := plural(n); got != want {
+			t.Errorf("plural(%d) = %q, want %q", n, got, want)
+		}
+	}
+}
+
 func TestTableMatchesDyff(t *testing.T) {
 	var vectors []struct {
 		Separator string   `json:"separator"`

@@ -250,10 +250,15 @@ func getPath(v *value.Value, p value.Path) (*value.Value, error) {
 }
 
 func setPath(v *value.Value, p value.Path, nv *value.Value) (*value.Value, error) {
-	if len(p) == 0 {
-		return nv, nil
+	if len(p) > 0 {
+		return setPathStep(v, p[0], p[1:], nv)
 	}
-	c := p[0]
+	return nv, nil
+}
+
+// setPathStep sets nv at component c of v, then at the rest of the path
+// below it.
+func setPathStep(v, c *value.Value, rest value.Path, nv *value.Value) (*value.Value, error) {
 	if start, end, ok := value.IsSliceComponent(c); ok {
 		if v.Kind() == value.KindNull {
 			v = value.Arr()
@@ -263,7 +268,7 @@ func setPath(v *value.Value, p value.Path, nv *value.Value) (*value.Value, error
 		}
 		s, e := sliceBounds(v.Len(), start, end)
 		cur := value.Arr(slices.Clone(v.Elems()[s:e])...)
-		repl, err := setPath(cur, p[1:], nv)
+		repl, err := setPath(cur, rest, nv)
 		if err != nil {
 			return nil, err
 		}
@@ -282,7 +287,7 @@ func setPath(v *value.Value, p value.Path, nv *value.Value) (*value.Value, error
 		if cur == nil {
 			cur = value.Null()
 		}
-		child, err := setPath(cur, p[1:], nv)
+		child, err := setPath(cur, rest, nv)
 		if err != nil {
 			return nil, err
 		}
@@ -299,7 +304,7 @@ func setPath(v *value.Value, p value.Path, nv *value.Value) (*value.Value, error
 		if !ok {
 			cur = value.Null()
 		}
-		child, err := setPath(cur, p[1:], nv)
+		child, err := setPath(cur, rest, nv)
 		if err != nil {
 			return nil, err
 		}

@@ -44,7 +44,8 @@ import (
 
 // plural returns a string with the number and noun in either singular or
 // plural form. With one word the plural adds an s, and with two or more the
-// second word is the irregular plural. Counts below thirteen are spelled out.
+// second word is the irregular plural. Counts below thirteen are spelled out,
+// and with no word at all it returns the number alone.
 func plural(n int, words ...string) string {
 	numbers := [...]string{"no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"}
 
@@ -55,21 +56,19 @@ func plural(n int, words ...string) string {
 		number = strconv.Itoa(n)
 	}
 
-	switch len(words) {
-	case 1:
-		if n == 1 {
-			return fmt.Sprintf("%s %s", number, words[0])
-		}
+	if len(words) == 0 {
+		return number
+	}
 
-		return fmt.Sprintf("%s %ss", number, words[0])
+	if n == 1 {
+		return fmt.Sprintf("%s %s", number, words[0])
+	}
 
-	default:
-		if n == 1 {
-			return fmt.Sprintf("%s %s", number, words[0])
-		}
-
+	if len(words) > 1 {
 		return fmt.Sprintf("%s %s", number, words[1])
 	}
+
+	return fmt.Sprintf("%s %ss", number, words[0])
 }
 
 // createStringWithContinuousPrefix adds the prefix to every line of the
