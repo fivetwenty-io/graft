@@ -164,14 +164,14 @@ func TestSlotWorkDrawsOnStepBudget(t *testing.T) {
 	ctx := context.Background()
 	many := strings.Repeat("()", 32000)
 
-	// A search that never matches clears the slots once, not at every start.
-	start := time.Now()
-	m, err := MustCompile("x"+many).Find(ctx, strings.Repeat("a", 200_000), 0)
+	// A search that never matches clears the slots once, not at every
+	// start. One clear of the 64,002 slots plus a few steps at each of the
+	// 200,000 starts fits in a million steps. Clearing at every start
+	// would draw billions, so the search would report ErrBudget instead.
+	tight := WithBudget(Budget{Steps: 1_000_000})
+	m, err := MustCompile("[xz]"+many, tight).Find(ctx, strings.Repeat("a", 200_000), 0)
 	wantNil(t, err)
 	wantEqual(t, m, (*Match)(nil))
-	if el := time.Since(start); el > time.Second {
-		t.Fatalf("a failing search over many slots took %v", el)
-	}
 
 	// Under Longest every match at every start copies the slots, even
 	// those of groups the match never reached.
