@@ -1,0 +1,14 @@
+# Genesis vaultifies a multi-line string that holds a CredHub reference
+# by moving each text part with a newline into meta.__nl+<n> and each
+# reference into meta.__vaultified.<var>+<key>, then joining them with
+# concat. Both tools read each glued '+' run as one key.
+meta:
+  __nl+0: "-----BEGIN CERTIFICATE-----\nMIIB\n-----END CERTIFICATE-----\n"
+  __nl+1: "\n"
+  __vaultified:
+    ca+certificate: CERT
+    ca+private_key: KEY
+  a: 5
+
+pem: (( concat meta.__nl+0 meta.__vaultified.ca+certificate ))
+mixed: (( concat "key=" meta.__vaultified.ca+private_key meta.__nl+1 "end" ))

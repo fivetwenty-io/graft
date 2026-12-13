@@ -1,0 +1,18 @@
+# A '+' glued between a path and a number or a name is part of the key
+# in an operator argument, at the root or after a '.'.
+meta:
+  a: 5
+  a+0: Z
+  x+certificate: META-XC
+a: 9
+a+0: TOP-Z
+x: 1
+x+certificate: TOP-XC
+certificate: 2
+
+dotted_digit: (( grab meta.a+0 ))
+root_digit: (( grab a+0 ))
+root_name: (( grab x+certificate ))
+dotted_name: (( grab meta.x+certificate ))
+or_left: (( grab meta.a+0 || "none" ))
+or_right: (( grab meta.missing || meta.a+0 ))

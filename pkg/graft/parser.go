@@ -1076,8 +1076,13 @@ func (p *Parser) parseOperatorCall(opName string) (*Expr, error) {
 // "(( grab 1e5 ))" reads the key "1e5" and "(( grab 1.5e3 ))" reads the
 // key "5e3" inside "1". A '-' glued in front of it is part of the name,
 // so "-1e5" is one key, and so is a '-' glued in front of a digit-led
-// name, as in "-3abc". Everything else goes to parsePrimary unchanged.
+// name, as in "-3abc". A path with a '+' glued between it and a number
+// or name is one key too, as plusGluedRunEnd describes. Everything else
+// goes to parsePrimary unchanged.
 func (p *Parser) parseArgument() (*Expr, error) {
+	if end, ok := p.plusGluedRunEnd(p.pos); ok {
+		return p.parsePlusGluedKey(end)
+	}
 	tok := p.current()
 	idx := p.pos
 	if tok.Type == interfaces.TokenMinus {
@@ -1104,6 +1109,81 @@ func (p *Parser) parseArgument() (*Expr, error) {
 	bracketed := tree.BracketsOf(path)
 	written := substituteReferenceEnv(cursor, bracketed)
 	for p.pos <= idx {
+		p.advance()
+	}
+	return &Expr{
+		Type:           Reference,
+		Reference:      cursor,
+		BracketedNodes: bracketed,
+		writtenNodes:   written,
+	}, nil
+}
+
+// plusGluedRunEnd reports whether the token at idx starts a run of
+// tokens that an argument reads as one key, and returns the index one
+// past the run. The run is a path or a name followed by one or more
+// '+' signs, each with a number, a name, or a path after it, and no
+// space anywhere between them, as in "meta.__nl+0", "a+0", or
+// "x+certificate". spruce splits an argument only at spaces and commas,
+// so it reads each such run as one key, and Genesis writes keys of
+// that shape when it vaultifies a manifest, as in
+// "(( concat meta.__nl+0 meta.__vaultified.ca+certificate ))".
+// Outside an argument, a '+' before a digit still adds, so
+// "(( meta.count+1 ))" and "(( grab (meta.count+1) ))" are 1 more than
+// meta.count, and a spaced '+' adds wherever it appears. A run with a
+// '[' or a '.' glued after it is left alone, because those would carry
+// the path on past what this joins.
+func (p *Parser) plusGluedRunEnd(idx int) (int, bool) {
+	prev := p.tokenAt(idx)
+	if prev.Type != interfaces.TokenReference && prev.Type != interfaces.TokenIdentifier {
+		return idx, false
+	}
+	end := idx + 1
+	for {
+		plus := p.tokenAt(end)
+		operand := p.tokenAt(end + 1)
+		if plus.Type != interfaces.TokenPlus ||
+			plus.Pos.Offset != prev.End.Offset ||
+			operand.Pos.Offset != plus.End.Offset {
+			break
+		}
+		switch operand.Type {
+		case interfaces.TokenInteger, interfaces.TokenFloat,
+			interfaces.TokenIdentifier, interfaces.TokenReference:
+		default:
+			return idx, false
+		}
+		prev = operand
+		end += 2
+	}
+	if end == idx+1 {
+		return idx, false
+	}
+	if after := p.tokenAt(end); after.Pos.Offset == prev.End.Offset &&
+		(after.Type == interfaces.TokenLeftBracket || after.Type == interfaces.TokenDot) {
+		return idx, false
+	}
+	return end, true
+}
+
+// parsePlusGluedKey reads the run that plusGluedRunEnd found, from the
+// current token up to end, as one reference.
+func (p *Parser) parsePlusGluedKey(end int) (*Expr, error) {
+	parts := make([]string, 0, (end-p.pos+1)/2)
+	for i := p.pos; i < end; i += 2 {
+		parts = append(parts, p.tokenAt(i).Literal)
+	}
+	path := strings.Join(parts, "+")
+	if at := emptySegmentAt(path); at >= 0 {
+		return nil, emptySegmentError(p.current().Pos.Offset + at)
+	}
+	cursor, err := tree.ParseCursor(path)
+	if err != nil {
+		return nil, fmt.Errorf("invalid reference path in an operator argument")
+	}
+	bracketed := tree.BracketsOf(path)
+	written := substituteReferenceEnv(cursor, bracketed)
+	for p.pos < end {
 		p.advance()
 	}
 	return &Expr{

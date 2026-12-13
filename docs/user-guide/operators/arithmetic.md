@@ -77,6 +77,7 @@ Once a `/` joins a path, the name after it belongs to the path too, and the path
 | `arr[0]/x` | Index 0 of `arr`, then the key `/x` inside it. |
 | `m./x` | The key `/x` inside `m`. This is how `defer` writes `arr[0]/x` back out, as `arr.0./x`. |
 | `m.x/b+c` | The key `x/b+c` inside `m`. A `+` followed by a name stays in the path, as it does after a `.`, while `m.x/b+1` adds 1 to the value at `x/b`. |
+| `grab meta.__nl+0`, `grab a+0`, `grab x+certificate` | The key `__nl+0` inside `meta`, the key `a+0`, or the key `x+certificate`. In an operator's argument, a `+` glued between a path and a number or a name makes one key, as it does in spruce, which is how Genesis names the keys of a vaultified manifest. Outside an argument, as in `(( meta.count+1 ))` or `(( grab (meta.count+1) ))`, a `+` before a digit adds, and a spaced `+`, as in `grab meta.count + 1`, adds everywhere. |
 | `a/$X`, `a/$X+y` | The key `a/$X` or `a/$X+y`. The environment variable is not substituted, because the key doesn't start with `$`, and a `+` name after it stays in the key. |
 
 A whole expression that is only a reference, such as `(( jobs.count/2 ))`, stays in the output as written, just as `(( jobs.count ))` does and as it does in spruce, because BOSH uses that shape for its own variables. Wrap it in `grab` to read the value. Inside `calc`, the quoted expression does its own arithmetic, so `(( calc "8/2" ))` is still 4.

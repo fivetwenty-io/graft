@@ -194,8 +194,14 @@ accordingly.
 
 Reference lexing also accepts `+` inside a path segment when followed by
 an identifier character (`meta.__vaultified.haproxy_ssl+certificate` is
-one reference, matching how Genesis's vaultified manifests name keys),
-while `+` before a digit remains arithmetic (`(( meta.count+1 ))`).
+one reference, matching how Genesis's vaultified manifests name keys).
+In an operator's argument, a `+` glued between a path and a number or a
+name joins them into one key as well, because spruce splits an argument
+only at spaces and commas. Genesis relies on that for
+`(( concat meta.__nl+0 meta.__vaultified.ca+certificate ))`, and
+`(( grab x+certificate ))` reads the key `x+certificate`. Outside an
+argument, `+` before a digit remains arithmetic (`(( meta.count+1 ))`
+and `(( grab (meta.count+1) ))`), and a spaced `+` adds everywhere.
 
 ## Related documents
 
