@@ -5,11 +5,11 @@ go 1.27.5
 require (
 	github.com/BurntSushi/toml v1.6.0
 	github.com/aws/aws-sdk-go-v2 v1.49.1
-	github.com/aws/aws-sdk-go-v2/config v1.33.29
-	github.com/aws/aws-sdk-go-v2/credentials v1.21.10
-	github.com/aws/aws-sdk-go-v2/service/secretsmanager v1.52.0
-	github.com/aws/aws-sdk-go-v2/service/ssm v1.85.0
-	github.com/aws/aws-sdk-go-v2/service/sts v1.56.0
+	github.com/aws/aws-sdk-go-v2/config v1.33.30
+	github.com/aws/aws-sdk-go-v2/credentials v1.21.11
+	github.com/aws/aws-sdk-go-v2/service/secretsmanager v1.52.1
+	github.com/aws/aws-sdk-go-v2/service/ssm v1.85.1
+	github.com/aws/aws-sdk-go-v2/service/sts v1.56.1
 	github.com/casbin/govaluate v1.11.0
 	github.com/cppforlife/go-patch v0.2.0
 	github.com/dlclark/regexp2/v2 v2.14.0
