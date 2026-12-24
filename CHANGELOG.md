@@ -7,6 +7,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.49.3] - 2026-12-24
+
+This patch release updates dependencies and fixes how graft reads a `+` glued inside an operator's argument. The old reading stopped Genesis merges that vaultify a multi-line CredHub string.
+
+### Changed
+
+- Dependencies move to their latest minor and patch releases, including the AWS SDK for Go v2, `golang.org/x/crypto` 0.62.0, and `github.com/dlclark/regexp2/v2` 2.16.2. `github.com/spf13/pflag` stays at 1.0.10 for the reason given under 1.49.2.
+
+- With the newer `regexp2`, a `(( split ))` pattern can use `\p{^L}`, `\p{Any}`, and inline options such as `(?i)` in the branches of a conditional. graft used to reject all three with "invalid PCRE regex pattern".
+
 ### Fixed
 
 - In an operator's argument, a path with a `+` glued between it and a number now reads as one key, the way spruce reads it, so `(( concat meta.__nl+0 meta.__vaultified.ca+certificate ))` reads the keys `__nl+0` and `ca+certificate`. Genesis writes that shape when it vaultifies a multi-line string that holds a CredHub reference, such as a PEM followed by `((ca.certificate))`, and graft used to fail the whole merge with exit code 2, reporting "expected '))' at end of operator expression". A lone `(( grab meta.a+0 ))` used to add 0 to `meta.a` and return that value instead of the key's. A name glued after a `+` at the start of a path joins it too, so `(( grab x+certificate ))` reads the key `x+certificate`. Outside an argument nothing changes, so `(( meta.count+1 ))` and `(( grab (meta.count+1) ))` still add 1, and a spaced `+`, as in `(( grab meta.count + 1 ))`, still adds wherever it appears. If you used a glued `+` after an argument to add, as in `(( grab meta.count+1 ))`, that now reads the key `count+1`, so add a space before the `+`.
@@ -1504,6 +1514,7 @@ Fixed.
   in a fixed order. Set `GRAFT_PARALLEL_ENABLED=false` to fall back to
   serial evaluation.
 
+[1.49.3]: https://github.com/fivetwenty-io/graft/releases/tag/v1.49.3
 [1.49.2]: https://github.com/fivetwenty-io/graft/releases/tag/v1.49.2
 [1.49.1]: https://github.com/fivetwenty-io/graft/releases/tag/v1.49.1
 [1.49.0]: https://github.com/fivetwenty-io/graft/releases/tag/v1.49.0
