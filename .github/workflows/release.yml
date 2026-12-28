@@ -16,37 +16,23 @@ on:
 permissions:
   contents: read
 
-# Self-hosted lab runners host four jobs per VM on eight cores. Go sizes
-# its build parallelism from the host core count, so each job fans out as
-# if it owned the machine and four of them together exhaust the VM's
-# memory. Runner-level env does not cross into container jobs; workflow
-# env is part of the job context, which the runner does carry in.
+# GOMAXPROCS keeps each of GoReleaser's parallel builds to two threads, so
+# that four of them fit the runner's memory. GOTOOLCHAIN=local keeps go from
+# fetching another toolchain than the one the job installs.
 env:
   GOMAXPROCS: 2
+  GOTOOLCHAIN: local
 
 jobs:
-  # The self-hosted runner host is intentionally minimal (no make, no
-  # compilers), so both jobs run in a golang container; the host only
-  # needs docker. Actions are pinned to full commit SHAs (tags are
-  # movable, and these jobs execute on a lab runner); Dependabot's
-  # github-actions ecosystem keeps the pins current.
-  #
-  # The Go module and build caches are host directories bind-mounted into
-  # both containers, and setup-go's own cache is off: on this persistent
-  # runner the Actions cache service costs more than it saves and untars
-  # over Go's read-only module cache. GOCACHE is set explicitly because the
-  # runner overrides HOME to /github/home inside the container. Same
-  # arrangement as ci.yml, which documents it at length.
+  # Both jobs run on a GitHub-hosted runner, which is a fresh machine for
+  # each job, and restore no cache. Each one installs its tools from pinned
+  # archives, downloads its modules, and checks them with go mod verify
+  # before it builds anything. The checkout is pinned to a full commit SHA,
+  # since tags are movable, and Dependabot's github-actions ecosystem keeps
+  # the pin current. scripts/ci/release_test.go checks this.
   test:
     name: Test
-    runs-on: self-hosted
-    container:
-      image: golang:1.27
-      volumes:
-        - /home/runner/gha-container-cache/go:/go
-        - /home/runner/gha-container-cache/go-build:/root/.cache/go-build
-    env:
-      GOCACHE: /root/.cache/go-build
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
       - name: Checkout code
@@ -54,9 +40,6 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-
-      - name: Trust the checkout despite mixed file owners
-        run: git config --system --add safe.directory "$GITHUB_WORKSPACE"
 
       # The tag supplies the version goreleaser stamps into the release
       # binaries, but a build without that stamp (`go install`, `go build`)
@@ -81,16 +64,15 @@ jobs:
             exit 1
           fi
 
-      - name: Set up Go
-        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version: '1.27.5'
-          # The mounted /go volume is the module cache; the action's own
-          # cache would restore a second copy over it and fail on tar.
-          cache: false
+      - name: Install Go
+        run: bash scripts/ci/install-release-tools.sh "$RUNNER_TEMP/release-tools" go
 
-      - name: Verify dependencies
-        run: make deps
+      # Fill the empty module cache, then check every module against
+      # go.sum, before any step compiles or runs code.
+      - name: Download and verify the modules
+        run: |
+          go mod download
+          go mod verify
 
       - name: Vet
         run: go vet ./...
@@ -98,18 +80,13 @@ jobs:
       # ci.yml only runs on pushes to main and on pull requests, so a tag
       # push would otherwise publish binaries that no workflow ever tested.
       - name: Run tests
-        run: make test-short
+        run: |
+          umask 022
+          make test-short
 
   goreleaser:
     name: GoReleaser
-    runs-on: self-hosted
-    container:
-      image: golang:1.27
-      volumes:
-        - /home/runner/gha-container-cache/go:/go
-        - /home/runner/gha-container-cache/go-build:/root/.cache/go-build
-    env:
-      GOCACHE: /root/.cache/go-build
+    runs-on: ubuntu-24.04
     timeout-minutes: 60
     needs: test
     permissions:
@@ -121,28 +98,23 @@ jobs:
           fetch-depth: 0 # full history + tags for changelog generation
           persist-credentials: false
 
-      - name: Trust the checkout despite mixed file owners
-        run: git config --system --add safe.directory "$GITHUB_WORKSPACE"
+      - name: Install Go and GoReleaser
+        run: bash scripts/ci/install-release-tools.sh "$RUNNER_TEMP/release-tools" go goreleaser
 
-      - name: Set up Go
-        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
-        with:
-          go-version: '1.27.5'
-          # The mounted /go volume is the module cache; the action's own
-          # cache would restore a second copy over it and fail on tar.
-          cache: false
+      # Fill the empty module cache, then check every module against
+      # go.sum, before any step compiles or runs code.
+      - name: Download and verify the modules
+        run: |
+          go mod download
+          go mod verify
 
+      # The archives keep the modes of the files in them, so no file may be
+      # writable by its group, whatever the runner's umask.
       - name: Run GoReleaser
-        uses: goreleaser/goreleaser-action@a4f02ab5355a589de60d917a659ce617ed19b3de # v7.3.0
-        with:
-          distribution: goreleaser
-          # Exact, not '~> v2': a floating minor is a moving dependency on a
-          # tag push, where there is no chance to catch a regression first.
-          # v2.18.0 added a config validation that failed the v1.39.0 release
-          # outright, with nothing in this repo having changed. Bump this pin
-          # deliberately, with a release to verify it against.
-          version: 'v2.18.0'
-          args: release --clean
+        run: |
+          umask 022
+          chmod go-w README.md LICENSE THIRD_PARTY_NOTICES
+          goreleaser release --clean
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           # Pushes the Homebrew cask to fivetwenty-io/homebrew-tap; the
@@ -173,7 +145,6 @@ jobs:
         if: github.repository == 'fivetwenty-io/graft'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        # curl instead of gh: the golang job container has no gh CLI.
         run: |
           expected="${GITHUB_REF_NAME#v}"
           for attempt in 1 2 3 4 5; do
