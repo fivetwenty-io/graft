@@ -5,6 +5,7 @@ import (
 	"math"
 	"math/big"
 	"math/rand/v2"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -98,54 +99,81 @@ func TestCompareAndSpecialValues(t *testing.T) {
 
 func TestBoundsAreEnforcedQuickly(t *testing.T) {
 	start := time.Now()
-	if _, err := Parse(strings.Repeat("9", 100001)); !errors.Is(err, ErrTooManyDigits) {
-		t.Fatalf("got %v", err)
+	nines := strings.Repeat("9", 100001)
+	one, huge, tiny := MustParse("1"), MustParse("1e999999999"), MustParse("1e-999999999")
+	wide := MustParse(nines[:60000])
+	// A coefficient at the digit bound takes about 41 KB, so a call that
+	// allocates less than 16 KB never built one. A refused literal keeps its
+	// text, which strconv copies, but reading it into a coefficient
+	// allocates over 20 MB.
+	const small = 16 << 10
+	for _, tc := range []struct {
+		name  string
+		run   func() (Decimal, error)
+		want  error
+		text  string
+		limit uint64
+	}{
+		{"parse past the digit bound", func() (Decimal, error) { return Parse(nines) }, ErrTooManyDigits, "", 400000},
+		{"parse past the exponent bound", func() (Decimal, error) { return Parse("1e1000000000") }, ErrExponentRange, "", small},
+		{"multiply past the exponent bound", func() (Decimal, error) { return huge.Mul(huge) }, ErrExponentRange, "", small},
+		{"multiply past the digit bound", func() (Decimal, error) { return wide.Mul(wide) }, ErrTooManyDigits, "", small},
+		{"align past the digit bound", func() (Decimal, error) { return one.Add(MustParse("1e-100001")) }, ErrTooManyDigits, "", small},
+		{"divide past the exponent bound", func() (Decimal, error) { return tiny.Quo(huge, Context128) }, ErrExponentRange, "", small},
+		{"divide up to the exponent bound", func() (Decimal, error) { return one.Quo(tiny, Context128) }, nil, "1e+999999999", small},
+		{"add zero without scaling", func() (Decimal, error) { return huge.Add(Zero) }, nil, "1e+999999999", small},
+	} {
+		var d Decimal
+		var err error
+		n := allocated(func() { d, err = tc.run() })
+		if !errors.Is(err, tc.want) || err == nil && d.String() != tc.text {
+			t.Fatalf("%s: got %v", tc.name, err)
+		}
+		if n > tc.limit {
+			t.Fatalf("%s: allocated %d bytes, so a bound is checked after allocating", tc.name, n)
+		}
 	}
-	if _, err := Parse("1e1000000000"); !errors.Is(err, ErrExponentRange) {
-		t.Fatalf("got %v", err)
-	}
-	huge := MustParse("1e999999999")
-	if _, err := huge.Mul(huge); !errors.Is(err, ErrExponentRange) {
-		t.Fatalf("got %v", err)
-	}
-	wide := MustParse(strings.Repeat("9", 60000))
-	if _, err := wide.Mul(wide); !errors.Is(err, ErrTooManyDigits) {
-		t.Fatalf("got %v", err)
-	}
-	full := MustParse(strings.Repeat("9", 100000))
-	if p, err := full.Mul(MustParse("1")); err != nil || p.String() != full.String() {
+	full := MustParse(nines[:100000])
+	if p, err := full.Mul(one); err != nil || p.String() != full.String() {
 		t.Fatalf("a number at the bound times 1 must succeed: %v", err)
-	}
-	if s, err := huge.Add(Zero); err != nil || s.String() != "1e+999999999" {
-		t.Fatalf("adding zero never scales: %v", err)
 	}
 	if _, err := MustParse("9").Mul(MustParse("9")); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := MustParse("1").Add(MustParse("1e-100001")); !errors.Is(err, ErrTooManyDigits) {
-		t.Fatalf("got %v", err)
+	// An exponent kept as text costs about 10 bytes a digit to read and
+	// print. Building a big.Int from 250,000 digits allocates over 140 MB.
+	const digits = 250000
+	vast := "1.5e-" + strings.Repeat("7", digits)
+	n := allocated(func() {
+		d, err := Parse(vast)
+		if !errors.Is(err, ErrExponentRange) {
+			t.Fatalf("got %v", err)
+		}
+		if d.Scientific() != strings.ToUpper(vast) || d.String() != vast {
+			t.Fatal("a vast exponent must print as written")
+		}
+		wantEqual(t, d.Cmp(MustParse("-1")), 1)
+		wantEqual(t, d.Neg().Cmp(d), -1)
+	})
+	if n > 32*digits {
+		t.Fatalf("a vast exponent allocated %d bytes, so it is not kept as text", n)
 	}
-	if q, err := MustParse("1").Quo(MustParse("1e-999999999"), Context128); err != nil || q.String() != "1e+999999999" {
-		t.Fatalf("1e999999999 is inside the exponent range: %v", err)
-	}
-	if _, err := MustParse("1e-999999999").Quo(MustParse("1e999999999"), Context128); !errors.Is(err, ErrExponentRange) {
-		t.Fatalf("got %v", err)
-	}
-	// An exponent of four million digits costs seconds when it is built as
-	// a big.Int, and milliseconds when it is kept as text.
-	vast := "1.5e-" + strings.Repeat("7", 4000000)
-	d, err := Parse(vast)
-	if !errors.Is(err, ErrExponentRange) {
-		t.Fatalf("got %v", err)
-	}
-	if d.Scientific() != strings.ToUpper(vast) || d.String() != vast {
-		t.Fatal("a vast exponent must print as written")
-	}
-	wantEqual(t, d.Cmp(MustParse("-1")), 1)
-	wantEqual(t, d.Neg().Cmp(d), -1)
+	// Allocation does not show a slow loop, such as one that passes over
+	// the text once for every digit. Coverage counters slow the good loops
+	// down the most, and a run with them still takes about a tenth of this.
 	if el := time.Since(start); el > time.Second {
-		t.Fatalf("bounds took %v, so a bound is checked after allocating", el)
+		t.Fatalf("bounds took %v, so an operation is not linear in its text", el)
 	}
+}
+
+// allocated returns the bytes f allocates. Unlike its running time, they do
+// not depend on the machine's load, coverage counters, or the race detector.
+func allocated(f func()) uint64 {
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	f()
+	runtime.ReadMemStats(&after)
+	return after.TotalAlloc - before.TotalAlloc
 }
 
 func TestBoundsCoverResultsAndOtherOperations(t *testing.T) {
